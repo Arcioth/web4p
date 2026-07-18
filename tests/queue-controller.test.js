@@ -49,3 +49,28 @@ describe('Queue', () => {
     expect(q.prev().name).toBe('a');
   });
 });
+
+describe('Queue end + jump helpers', () => {
+  it('isLast/isFirst in ORDER', () => {
+    const q = new Queue();
+    q.setVideos(vids(['a', 'b', 'c']));
+    expect(q.isFirst()).toBe(true);
+    expect(q.isLast()).toBe(false);
+    q.next(); q.next(); // c
+    expect(q.isLast()).toBe(true);
+  });
+  it('isLast in RANDOM true once the bag is drained', () => {
+    const q = new Queue();
+    q.setVideos(vids(['a', 'b', 'c', 'd']));
+    q.setMode(Mode.RANDOM);
+    expect(q.isLast()).toBe(false);
+    q.next(); q.next(); q.next(); q.next();
+    expect(q.isLast()).toBe(true);
+  });
+  it('jumpTo sets the cursor', () => {
+    const q = new Queue();
+    q.setVideos(vids(['a', 'b', 'c']));
+    q.jumpTo('c');
+    expect(q.current().id).toBe('c');
+  });
+});

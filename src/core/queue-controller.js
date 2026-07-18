@@ -76,4 +76,26 @@ export class Queue {
     this._cursor = (this._cursor - 1 + this._order.length) % this._order.length;
     return this._order[this._cursor];
   }
+
+  isLast() {
+    if (this._order.length === 0) return true;
+    if (this._mode === Mode.RANDOM) return this._bag.length === 0;
+    return this._cursor === this._order.length - 1;
+  }
+
+  isFirst() {
+    if (this._order.length === 0) return true;
+    if (this._mode === Mode.RANDOM) return false;
+    return this._cursor === 0;
+  }
+
+  jumpTo(id) {
+    const idx = this._order.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    this._cursor = idx;
+    if (this._mode === Mode.RANDOM) {
+      this._last = this._order[idx];
+      this._rebuildBag();
+    }
+  }
 }
