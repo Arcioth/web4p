@@ -1,8 +1,29 @@
-// Object-pooled card grid: card nodes are keyed by group id and reused across
-// re-renders (WeakMap on the container), so large libraries don't thrash the DOM.
-const stores = new WeakMap(); // container -> { grid, cards: Map(id -> card), onSelect }
+import { icons } from './icons.js';
 
-export function renderLibrary(container, groups, { onSelect, activeId, getLogoUrl }) {
+const stores = new WeakMap(); // container -> { grid, cards: Map, onSelect }
+
+export function mountDensity(container, { onChange } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'density-toggle';
+  for (const d of ['large', 'small', 'compact']) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'density-btn';
+    b.dataset.density = d;
+    b.setAttribute('aria-label', `${d} cards`);
+    b.innerHTML = icons.grid();
+    b.onclick = () => { onChange && onChange(d); setValue(d); };
+    wrap.appendChild(b);
+  }
+  container.appendChild(wrap);
+  function setValue(d) {
+    for (const b of wrap.children) b.classList.toggle('active', b.dataset.density === d);
+  }
+  setValue('small');
+  return { setValue };
+}
+
+export function renderLibrary(container, groups, { onSelect, activeId, getLogoUrl, density = 'small' } = {}) {
   let st = stores.get(container);
   if (!st) {
     container.innerHTML = '';
@@ -13,6 +34,7 @@ export function renderLibrary(container, groups, { onSelect, activeId, getLogoUr
     stores.set(container, st);
   }
   st.onSelect = onSelect;
+  st.grid.className = 'grid ' + density;
 
   const seen = new Set();
   for (const g of groups) {
@@ -29,7 +51,6 @@ export function renderLibrary(container, groups, { onSelect, activeId, getLogoUr
     card._group = g;
     card.classList.toggle('active', g.id === activeId);
     card.innerHTML = '';
-
     if (g.logo && getLogoUrl) {
       const img = document.createElement('img');
       img.alt = g.name;
@@ -46,8 +67,6 @@ export function renderLibrary(container, groups, { onSelect, activeId, getLogoUr
     name.textContent = `${g.name} (${g.videos.length})`;
     card.appendChild(name);
   }
-
-  // drop cards whose group disappeared
   for (const [id, card] of st.cards) {
     if (!seen.has(id)) { card.remove(); st.cards.delete(id); }
   }

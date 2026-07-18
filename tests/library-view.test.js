@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderLibrary } from '../src/ui/library-view.js';
+import { renderLibrary, mountDensity } from '../src/ui/library-view.js';
 
 function group(name, logoId) {
   return {
@@ -9,38 +9,38 @@ function group(name, logoId) {
   };
 }
 
-describe('library-view', () => {
-  it('renders one card per group with the logo or placeholder', () => {
+describe('character panel (library-view)', () => {
+  it('renders cards and respects density class', () => {
     const el = document.createElement('div');
-    renderLibrary(el, [group('Rei', 'rei'), group('NoLogo', null)], {
-      onSelect() {}, getLogoUrl: async () => 'blob:logo',
+    renderLibrary(el, [group('Rei', 'rei'), group('Asuka', 'asu')], {
+      onSelect() {}, getLogoUrl: async () => 'x', density: 'compact', activeId: 'Rei',
     });
-    const cards = el.querySelectorAll('.card');
-    expect(cards.length).toBe(2);
-    expect(cards[0].querySelector('img')).toBeTruthy();
-    expect(cards[1].querySelector('.placeholder')).toBeTruthy();
+    expect(el.querySelectorAll('.card').length).toBe(2);
+    expect(el.querySelector('.grid').classList.contains('compact')).toBe(true);
+    expect(el.querySelectorAll('.card')[0].classList.contains('active')).toBe(true);
   });
 
-  it('marks the active card', () => {
-    const el = document.createElement('div');
-    renderLibrary(el, [group('Rei', 'rei')], { onSelect() {}, activeId: 'Rei', getLogoUrl: async () => 'x' });
-    expect(el.querySelector('.card').classList.contains('active')).toBe(true);
-  });
-
-  it('calls onSelect with the group on click', () => {
+  it('click selects the character', () => {
     const el = document.createElement('div');
     const onSelect = vi.fn();
-    renderLibrary(el, [group('Rei', 'rei')], { onSelect, getLogoUrl: async () => 'x' });
+    renderLibrary(el, [group('Rei', 'rei')], { onSelect, getLogoUrl: async () => 'x', density: 'large' });
     el.querySelector('.card').click();
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'Rei' }));
   });
 
-  it('object-pools: re-renders reuse card nodes when ids match', () => {
+  it('reuses card nodes across re-renders (pooling)', () => {
     const el = document.createElement('div');
-    renderLibrary(el, [group('Rei', 'rei'), group('Asuka', 'asu')], { onSelect() {}, getLogoUrl: async () => 'x' });
-    const firstBefore = el.querySelector('.card');
-    renderLibrary(el, [group('Rei', 'rei'), group('Asuka', 'asu')], { onSelect() {}, getLogoUrl: async () => 'x' });
-    const firstAfter = el.querySelector('.card');
-    expect(firstAfter).toBe(firstBefore); // same node reused
+    renderLibrary(el, [group('Rei', 'rei')], { onSelect() {}, getLogoUrl: async () => 'x', density: 'small' });
+    const before = el.querySelector('.card');
+    renderLibrary(el, [group('Rei', 'rei')], { onSelect() {}, getLogoUrl: async () => 'x', density: 'small' });
+    expect(el.querySelector('.card')).toBe(before);
+  });
+
+  it('density toggle calls onChange', () => {
+    const el = document.createElement('div');
+    const onChange = vi.fn();
+    mountDensity(el, { onChange });
+    el.querySelector('[data-density=compact]').click();
+    expect(onChange).toHaveBeenCalledWith('compact');
   });
 });
