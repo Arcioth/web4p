@@ -21,3 +21,15 @@ body {
 #video-stage { flex: 1; min-height: 0; background: #000; }
 #controls { background: var(--panel-2); padding: 8px 12px; }
 .hidden { display: none !important; }
+
+#library .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.card { background: var(--panel-2); border-radius: var(--radius); overflow: hidden; cursor: pointer; border: 1px solid transparent; }
+.card img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #000; }
+.card .name { padding: 6px 8px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.active { border-color: var(--accent); }
+.card .placeholder { width: 100%; aspect-ratio: 3/4; display: grid; place-items: center; color: var(--muted); background: var(--panel-2); }
+body.touch #controls button, body.touch #controls input { min-height: 40px; }
+@media (max-width: 900px) {
+  #layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  #library, #music-panel { max-height: 40vh; }
+}
