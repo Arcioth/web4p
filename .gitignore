@@ -12,3 +12,11 @@ dist/
 *.log
 .env
 .env.local
+
+# Build outputs
+dist/
+*.apk
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
