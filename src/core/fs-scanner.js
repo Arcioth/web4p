@@ -38,7 +38,7 @@ async function walk(dirHandle, relPath, groups, onVideo) {
       name: dirHandle.name,
       relPath,
       dirHandle,
-      logo: pickLogo(images, dirHandle.name, relPath),
+      logo: pickLogo(images.map((i) => toMediaFile(i, relPath)), dirHandle.name, relPath),
       videos: videos
         .map((v) => toMediaFile(v, relPath))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -65,16 +65,13 @@ const LOGO_PREFERENCES = ['cover', 'poster', 'thumb', 'thumbnail', 'logo', 'fold
 
 export function pickLogo(images, folderName, relPath) {
   if (!images.length) return null;
-  const withBase = images.map((i) => ({
-    entry: i,
-    base: i.name.replace(/\.[^.]+$/, '').toLowerCase(),
-  }));
+  const base = (i) => i.name.replace(/\.[^.]+$/, '').toLowerCase();
   const folderLow = folderName.toLowerCase();
   for (const pref of LOGO_PREFERENCES) {
-    const hit = withBase.find((x) => x.base === pref);
-    if (hit) return toMediaFile(hit.entry, relPath);
+    const hit = images.find((i) => base(i) === pref);
+    if (hit) return hit; // return the media object as-is (preserves fileHandle / _url)
   }
-  const folderHit = withBase.find((x) => x.base === folderLow);
-  if (folderHit) return toMediaFile(folderHit.entry, relPath);
-  return toMediaFile(images[0], relPath); // any picture fallback
+  const folderHit = images.find((i) => base(i) === folderLow);
+  if (folderHit) return folderHit;
+  return images[0]; // any picture fallback
 }

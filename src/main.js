@@ -1,4 +1,4 @@
-import { scanRoot, ensurePermission } from './core/fs-scanner.js';
+import { isAndroid, openLibraryWeb, openLibraryAndroid } from './core/source.js';
 import { PlaybackQueue } from './core/playback-queue.js';
 import { Mode } from './core/queue-controller.js';
 import { UrlCache } from './core/media-url-cache.js';
@@ -14,9 +14,8 @@ import { mountPoses } from './ui/poses-panel.js';
 import { mountPlayer } from './ui/player-view.js';
 import { mountMusicBar } from './ui/music-bar.js';
 import { mountPresetBar } from './ui/preset-bar.js';
-import { isAudio } from './util/mime.js';
 
-const SUPPORTED = 'showDirectoryPicker' in window;
+const SUPPORTED = isAndroid() || ('showDirectoryPicker' in window);
 
 const store = createStore({
   rootHandle: null, groups: [], activeGroupId: null, activeVideoId: null,
@@ -30,35 +29,36 @@ const queue = new PlaybackQueue();
 const music = new MusicPlayer();
 let playerApi, posesApi, musicBarApi, presetApi, densityApi, musicStarted = false;
 
-async function urlFor(media) { const u = await urlCache.urlFor(media); media._url = u; return u; }
+async function urlFor(media) {
+  if (media._url) return media._url; // Android: pre-converted via convertFileSrc
+  const u = await urlCache.urlFor(media); // Web: object URL from fileHandle
+  media._url = u;
+  return u;
+}
 function updateSettings(partial) { saveSettings({ ...loadSettings(), ...partial }); }
 
-async function collectMusic(dir, rel = dir.name) {
-  const out = [];
-  for await (const e of dir.values()) {
-    if (e.kind === 'directory') out.push(...await collectMusic(e, `${rel}/${e.name}`));
-    else if (isAudio(e.name)) out.push({ id: `${rel}/${e.name}`, name: e.name, relPath: `${rel}/${e.name}`, fileHandle: e });
+async function openLibrary() {
+  let result;
+  try {
+    result = isAndroid() ? await openLibraryAndroid() : await openLibraryWeb();
+  } catch (e) {
+    console.error('openLibrary failed', e);
+    if (isAndroid()) alert('Could not read /sdcard/web4p. Grant "All files access" to web4p in Android settings, then tap Open Folder.');
+    return;
   }
-  return out;
-}
-
-async function openFolder() {
-  if (!SUPPORTED) return;
+  if (!result) return; // web picker cancelled
+  if (result.error === 'no-folder' || result.error === 'permission') {
+    alert(isAndroid()
+      ? 'Folder /sdcard/web4p not found or not readable. Create it, drop your video folders inside, grant "All files access" to web4p, then tap Open Folder.'
+      : 'Could not read that folder.');
+    return;
+  }
   try { player._activeVideo()?.pause(); } catch { /* noop */ }
   music.pause();
   urlCache.releaseAll();
 
-  let handle = store.getState().rootHandle;
-  if (!handle) {
-    try { handle = await window.showDirectoryPicker(); } catch { return; /* user cancelled */ }
-    store.setState({ rootHandle: handle });
-    saveRootHandle(handle).catch(() => {});
-  }
-  const ok = await ensurePermission(handle);
-  if (!ok) { alert('Folder permission was denied.'); return; }
-
-  const { groups } = await scanRoot(handle);
-  const tracks = await collectMusic(handle);
+  const { groups, tracks, rootHandle } = result;
+  if (rootHandle) { store.setState({ rootHandle }); saveRootHandle(rootHandle).catch(() => {}); }
   store.setState({ groups, activeGroupId: null, activeVideoId: null });
   queue.setLibrary(groups, store.getState().characterMode, store.getState().poseMode);
   music.setPlaylist(await Promise.all(tracks.map(async (t) => ({ ...t, _url: await urlFor(t) }))));
@@ -206,8 +206,13 @@ function init() {
     onPrev: () => { const cur = queue.prev(); if (cur) playFromCurrent(cur); },
   });
 
-  openBtn?.addEventListener('click', openFolder);
-  loadRootHandle().then((h) => { if (h) store.setState({ rootHandle: h }); }).catch(() => {});
+  openBtn?.addEventListener('click', openLibrary);
+  if (isAndroid()) {
+    // auto-scan the fixed folder on launch
+    openLibrary();
+  } else {
+    loadRootHandle().then((h) => { if (h) store.setState({ rootHandle: h }); }).catch(() => {});
+  }
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
