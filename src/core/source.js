@@ -34,7 +34,11 @@ async function collectMusicWeb(dir, rel = dir.name) {
 }
 
 // ---------------- Android (Capacitor Filesystem; fixed folder /sdcard/web4p) ----------------
-const ANDROID_ROOT = 'web4p'; // under Directory.ExternalStorage → /sdcard/web4p
+// Scan ALL of external storage (from the root) instead of one fixed folder —
+// the fixed /sdcard/web4p folder wasn't reliably present/readable, so walk the
+// whole tree and let the scanner turn any folder that contains videos into a
+// character card, wherever it lives on the device.
+const ANDROID_ROOT = '';
 
 export async function openLibraryAndroid() {
   const [{ Filesystem, Directory }, { Capacitor }] = await Promise.all([
@@ -44,8 +48,8 @@ export async function openLibraryAndroid() {
 
   let rootUri;
   try {
-    const r = await Filesystem.getUri({ path: ANDROID_ROOT, directory: Directory.ExternalStorage });
-    rootUri = r.uri.replace(/\/$/, ''); // e.g. file:///storage/emulated/0/web4p
+    const r = await Filesystem.getUri({ path: ANDROID_ROOT || '.', directory: Directory.ExternalStorage });
+    rootUri = r.uri.replace(/\/+\.?$/, ''); // e.g. file:///storage/emulated/0
   } catch {
     return { groups: [], tracks: [], rootHandle: null, error: 'no-folder' };
   }
@@ -61,9 +65,9 @@ export async function openLibraryAndroid() {
 async function walkAndroid(Filesystem, Directory, path, relPath, toUrl, groups, tracks) {
   let files = [];
   try {
-    files = (await Filesystem.readdir({ path, directory: Directory.ExternalStorage })).files;
+    files = (await Filesystem.readdir({ path: path || '.', directory: Directory.ExternalStorage })).files;
   } catch {
-    return; // unreadable / missing subdirectory
+    return; // unreadable / missing / restricted subdirectory
   }
   const videos = [];
   const images = [];
@@ -71,6 +75,8 @@ async function walkAndroid(Filesystem, Directory, path, relPath, toUrl, groups, 
     const childRel = relPath ? `${relPath}/${e.name}` : e.name;
     const childPath = path ? `${path}/${e.name}` : e.name;
     if (e.type === 'directory') {
+      // skip the huge/restricted Android data tree and hidden folders
+      if (e.name === 'Android' || e.name.startsWith('.')) continue;
       await walkAndroid(Filesystem, Directory, childPath, childRel, toUrl, groups, tracks);
     } else if (isVideo(e.name)) {
       videos.push(mediaOf(e.name, childRel, toUrl));
@@ -81,12 +87,13 @@ async function walkAndroid(Filesystem, Directory, path, relPath, toUrl, groups, 
     }
   }
   if (videos.length) {
+    const name = relPath ? baseName(path) : 'Storage';
     groups.push({
-      id: stableId(relPath),
-      name: baseName(path),
+      id: stableId(relPath || '/'),
+      name,
       relPath,
       dirHandle: null,
-      logo: pickLogo(images, baseName(path)),
+      logo: pickLogo(images, name),
       videos: videos.sort((a, b) => a.name.localeCompare(b.name)),
     });
   }
