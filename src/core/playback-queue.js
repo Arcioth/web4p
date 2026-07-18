@@ -40,12 +40,10 @@ export class PlaybackQueue {
 
   next() {
     if (!this._activeGroup) return null;
-    if (this._poseMode === Mode.LOOP) return this._poseQueue.current();
-    if (this._poseQueue.isLast()) {
-      this._advanceCharacter();
-      return this._poseQueue.current();
-    }
-    return this._poseQueue.next();
+    if (this._poseMode === Mode.LOOP) return this.current();
+    if (this._poseQueue.isLast()) this._advanceCharacter();
+    else this._poseQueue.next();
+    return this.current();
   }
 
   _advanceCharacter() {
@@ -59,20 +57,21 @@ export class PlaybackQueue {
   prev() {
     if (!this._activeGroup) return null;
     if (this._poseMode === Mode.ORDER && !this._poseQueue.isFirst()) {
-      return this._poseQueue.prev();
+      this._poseQueue.prev();
+    } else {
+      this._activate(this._charQueue.prev());
     }
-    this._activate(this._charQueue.prev());
-    return this._poseQueue.current();
+    return this.current();
   }
 
   peek() {
     if (!this._activeGroup) return null;
-    if (this._poseMode === Mode.LOOP) return this._poseQueue.current();
+    if (this._poseMode === Mode.LOOP) return this.current();
     if (this._poseQueue.isLast()) {
       const nextGroup = this._characterMode === Mode.LOOP ? this._activeGroup : this._charQueue.peek();
-      return nextGroup ? nextGroup.videos[0] : null;
+      return nextGroup ? { group: nextGroup, video: nextGroup.videos[0] } : null;
     }
-    return this._poseQueue.peek();
+    return { group: this._activeGroup, video: this._poseQueue.peek() };
   }
 
   jumpToCharacter(groupId) {

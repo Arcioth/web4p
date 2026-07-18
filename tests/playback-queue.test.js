@@ -18,16 +18,16 @@ describe('PlaybackQueue', () => {
   it('Pose Order advances through poses then crosses to next character', () => {
     const q = new PlaybackQueue();
     q.setLibrary([G('A', ['a1', 'a2']), G('B', ['b1', 'b2'])], Mode.ORDER, Mode.ORDER);
-    expect(q.next().name).toBe('a2.mp4');
-    expect(q.next().name).toBe('b1.mp4');
+    expect(q.next().video.name).toBe('a2.mp4');
+    expect(q.next().video.name).toBe('b1.mp4');
     expect(q.current().group.name).toBe('B');
   });
 
   it('Pose Loop repeats the same pose and never advances', () => {
     const q = new PlaybackQueue();
     q.setLibrary([G('A', ['a1', 'a2'])], Mode.ORDER, Mode.LOOP);
-    expect(q.next().name).toBe('a1.mp4');
-    expect(q.next().name).toBe('a1.mp4');
+    expect(q.next().video.name).toBe('a1.mp4');
+    expect(q.next().video.name).toBe('a1.mp4');
     expect(q.current().video.name).toBe('a1.mp4');
   });
 
@@ -53,14 +53,14 @@ describe('PlaybackQueue', () => {
     const q = new PlaybackQueue();
     q.setLibrary([G('A', ['a', 'b', 'c', 'd', 'e'])], Mode.LOOP, Mode.RANDOM);
     const seen = new Set();
-    for (let i = 0; i < 5; i++) seen.add(q.next().name);
+    for (let i = 0; i < 5; i++) seen.add(q.next().video.name);
     expect(seen.size).toBe(5);
   });
 
   it('peek is non-consuming', () => {
     const q = new PlaybackQueue();
     q.setLibrary([G('A', ['a1', 'a2'])], Mode.ORDER, Mode.ORDER);
-    expect(q.peek().name).toBe('a2.mp4');
+    expect(q.peek().video.name).toBe('a2.mp4');
     expect(q.current().video.name).toBe('a1.mp4');
   });
 

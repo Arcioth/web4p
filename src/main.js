@@ -95,7 +95,7 @@ function playFromCurrent(cur) {
 
 function preloadNext() {
   const upcoming = queue.peek();
-  if (upcoming) { urlFor(upcoming); player.preload(upcoming); }
+  if (upcoming) { urlFor(upcoming.video); player.preload(upcoming.video); }
 }
 
 function advance() {
