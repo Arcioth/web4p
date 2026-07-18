@@ -90,6 +90,7 @@ function playFromCurrent(cur) {
   setPlaybackState('playing');
   playerApi?.setPlaying(true);
   refreshPoses();
+  if (!musicStarted) { musicStarted = true; music.play().catch(() => {}); }
 }
 
 function preloadNext() {
@@ -143,11 +144,9 @@ function init() {
   music.setVolume(store.getState().musicVolume);
   music.onTrackChange((t) => musicBarApi?.setTrack(t ? t.name : '—'));
 
-  // density toggle above the library grid
-  const lib = document.getElementById('library');
-  const densityHost = document.createElement('div');
-  lib.before(densityHost);
-  densityApi = mountDensity(densityHost, {
+  // density toggle lives INSIDE the library panel (above the card grid),
+  // so #layout stays exactly 3 grid children: library | stage | poses.
+  densityApi = mountDensity(document.getElementById('library'), {
     onChange: (d) => { store.setState({ cardDensity: d }); updateSettings({ cardDensity: d }); renderAll(); },
   });
   densityApi.setValue(store.getState().cardDensity);

@@ -26,10 +26,14 @@ export function mountDensity(container, { onChange } = {}) {
 export function renderLibrary(container, groups, { onSelect, activeId, getLogoUrl, density = 'small' } = {}) {
   let st = stores.get(container);
   if (!st) {
-    container.innerHTML = '';
-    const grid = document.createElement('div');
-    grid.className = 'grid';
-    container.appendChild(grid);
+    // Find or create the grid child WITHOUT wiping the container, so a co-resident
+    // density toggle (or other header) inside the same panel survives.
+    let grid = container.querySelector(':scope > .grid');
+    if (!grid) {
+      grid = document.createElement('div');
+      grid.className = 'grid';
+      container.appendChild(grid);
+    }
     st = { grid, cards: new Map(), onSelect: null };
     stores.set(container, st);
   }
