@@ -1,0 +1,23 @@
+:root {
+  --bg: #0e0f13;
+  --panel: #171922;
+  --panel-2: #1f2230;
+  --text: #e8e9ee;
+  --muted: #9aa0b4;
+  --accent: #6ea8ff;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#app { display: flex; flex-direction: column; height: 100vh; }
+#topbar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel); }
+#layout { flex: 1; display: grid; grid-template-columns: 280px 1fr 260px; min-height: 0; }
+#library, #music-panel { background: var(--panel); overflow: auto; padding: 10px; }
+#stage { display: flex; flex-direction: column; min-width: 0; }
+#video-stage { flex: 1; min-height: 0; background: #000; }
+#controls { background: var(--panel-2); padding: 8px 12px; }
+.hidden { display: none !important; }
