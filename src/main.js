@@ -1,5 +1,6 @@
 import { scanRoot, ensurePermission } from './core/fs-scanner.js';
-import { Queue, Mode } from './core/queue-controller.js';
+import { PlaybackQueue } from './core/playback-queue.js';
+import { Mode } from './core/queue-controller.js';
 import { UrlCache } from './core/media-url-cache.js';
 import { DoubleBufferPlayer } from './core/double-buffer-player.js';
 import { MusicPlayer } from './core/music-player.js';
@@ -8,41 +9,29 @@ import { createStore } from './state/store.js';
 import { saveRootHandle, loadRootHandle, saveSettings, loadSettings } from './state/persistence.js';
 import { listPresets, savePreset, loadPreset, deletePreset } from './state/presets.js';
 import { applyResponsive } from './ui/responsive.js';
-import { renderLibrary } from './ui/library-view.js';
+import { renderLibrary, mountDensity } from './ui/library-view.js';
+import { mountPoses } from './ui/poses-panel.js';
 import { mountPlayer } from './ui/player-view.js';
-import { mountMusic } from './ui/music-panel.js';
+import { mountMusicBar } from './ui/music-bar.js';
 import { mountPresetBar } from './ui/preset-bar.js';
 import { isAudio } from './util/mime.js';
 
 const SUPPORTED = 'showDirectoryPicker' in window;
 
 const store = createStore({
-  rootHandle: null,
-  groups: [],
-  activeGroupId: null,
-  mode: Mode.ORDER,
-  videoVolume: 1,
-  musicVolume: 0.8,
-  crossfadeMs: 400,
-  musicTracks: [],
+  rootHandle: null, groups: [], activeGroupId: null, activeVideoId: null,
+  characterMode: Mode.ORDER, poseMode: Mode.ORDER, cardDensity: 'small',
+  videoVolume: 1, musicVolume: 0.8, crossfadeMs: 400,
 });
 
 const urlCache = new UrlCache();
 const player = new DoubleBufferPlayer();
-const queue = new Queue();
+const queue = new PlaybackQueue();
 const music = new MusicPlayer();
-let playerApi, musicApi, presetApi;
+let playerApi, posesApi, musicBarApi, presetApi, densityApi, musicStarted = false;
 
-async function urlFor(media) {
-  const u = await urlCache.urlFor(media);
-  media._url = u; // cache for the player's default resolver
-  return u;
-}
-
-// Merge-and-save so updating one setting doesn't wipe the others.
-function updateSettings(partial) {
-  saveSettings({ ...loadSettings(), ...partial });
-}
+async function urlFor(media) { const u = await urlCache.urlFor(media); media._url = u; return u; }
+function updateSettings(partial) { saveSettings({ ...loadSettings(), ...partial }); }
 
 async function collectMusic(dir, rel = dir.name) {
   const out = [];
@@ -55,7 +44,6 @@ async function collectMusic(dir, rel = dir.name) {
 
 async function openFolder() {
   if (!SUPPORTED) return;
-  // reset any previous session
   try { player._activeVideo()?.pause(); } catch { /* noop */ }
   music.pause();
   urlCache.releaseAll();
@@ -71,25 +59,37 @@ async function openFolder() {
 
   const { groups } = await scanRoot(handle);
   const tracks = await collectMusic(handle);
-  store.setState({ groups, musicTracks: tracks, activeGroupId: null });
-
+  store.setState({ groups, activeGroupId: null, activeVideoId: null });
+  queue.setLibrary(groups, store.getState().characterMode, store.getState().poseMode);
   music.setPlaylist(await Promise.all(tracks.map(async (t) => ({ ...t, _url: await urlFor(t) }))));
   renderAll();
 }
 
-async function playGroup(group) {
-  store.setState({ activeGroupId: group.id });
-  queue.setVideos(group.videos);
-  queue.setMode(store.getState().mode);
+function refreshPoses() {
+  const g = queue.activeGroup();
+  if (g && posesApi) posesApi.render(g.videos, store.getState().activeVideoId);
+}
 
-  const logoUrl = group.logo ? await urlFor(group.logo) : undefined;
-  updateMetadata({ title: group.name, artworkUrl: logoUrl });
-
-  await player.crossfadeTo(queue.current());
+async function startPlayback() {
+  const cur = queue.current();
+  if (!cur) return;
+  store.setState({ activeGroupId: cur.group.id, activeVideoId: cur.video.id });
+  const logoUrl = cur.group.logo ? await urlFor(cur.group.logo) : undefined;
+  updateMetadata({ title: cur.group.name, artworkUrl: logoUrl });
+  await player.crossfadeTo(cur.video);
   preloadNext();
   setPlaybackState('playing');
   playerApi?.setPlaying(true);
-  renderAll();
+  refreshPoses();
+  if (!musicStarted) { musicStarted = true; music.play().catch(() => {}); }
+}
+
+function playFromCurrent(cur) {
+  store.setState({ activeGroupId: cur.group.id, activeVideoId: cur.video.id });
+  player.crossfadeTo(cur.video).then(() => { preloadNext(); refreshPoses(); });
+  setPlaybackState('playing');
+  playerApi?.setPlaying(true);
+  refreshPoses();
 }
 
 function preloadNext() {
@@ -98,22 +98,19 @@ function preloadNext() {
 }
 
 function advance() {
-  if (store.getState().mode === Mode.LOOP) {
-    player.crossfadeTo(queue.current()); // replay the same clip
-    return;
-  }
-  const v = queue.next();
-  if (v) player.crossfadeTo(v).then(preloadNext);
+  if (store.getState().poseMode === Mode.LOOP) { player.crossfadeTo(queue.current().video); return; }
+  const cur = queue.next();
+  if (cur) playFromCurrent(cur);
 }
 
 function renderAll() {
   const s = store.getState();
   renderLibrary(document.getElementById('library'), s.groups, {
     activeId: s.activeGroupId,
-    onSelect: (g) => playGroup(g),
+    onSelect: (g) => { queue.jumpToCharacter(g.id); const cur = queue.current(); if (cur) playFromCurrent(cur); },
     getLogoUrl: (logo) => urlFor(logo),
+    density: s.cardDensity,
   });
-  musicApi?.renderTracks(s.musicTracks, null);
 }
 
 function init() {
@@ -132,7 +129,9 @@ function init() {
   const settings = loadSettings();
   if (settings.videoVolume != null) store.setState({ videoVolume: settings.videoVolume });
   if (settings.musicVolume != null) store.setState({ musicVolume: settings.musicVolume });
-  if (settings.mode) store.setState({ mode: settings.mode });
+  if (settings.characterMode) store.setState({ characterMode: settings.characterMode });
+  if (settings.poseMode) store.setState({ poseMode: settings.poseMode });
+  if (settings.cardDensity) store.setState({ cardDensity: settings.cardDensity });
 
   player.setCrossfadeMs(store.getState().crossfadeMs);
   player.setVideoVolume(store.getState().videoVolume);
@@ -140,46 +139,62 @@ function init() {
   player.mount(document.getElementById('video-stage'));
   player.onNearEnd(advance);
   player.onTimeUpdate((cur, dur) => playerApi?.setProgress(cur, dur));
-  player.onError((v) => { if (v === player._activeVideo()) advance(); }); // skip unsupported active clip
+  player.onError((v) => { if (v === player._activeVideo()) advance(); });
   music.setVolume(store.getState().musicVolume);
+  music.onTrackChange((t) => musicBarApi?.setTrack(t ? t.name : '—'));
+
+  // density toggle above the library grid
+  const lib = document.getElementById('library');
+  const densityHost = document.createElement('div');
+  lib.before(densityHost);
+  densityApi = mountDensity(densityHost, {
+    onChange: (d) => { store.setState({ cardDensity: d }); updateSettings({ cardDensity: d }); renderAll(); },
+  });
+  densityApi.setValue(store.getState().cardDensity);
 
   playerApi = mountPlayer(document.getElementById('controls'), document.getElementById('video-stage'), {
     onPlayPause: async () => {
       const v = player._activeVideo();
       if (!v) return;
-      if (v.paused) {
-        try { await v.play(); setPlaybackState('playing'); playerApi.setPlaying(true); } catch { /* noop */ }
-      } else {
-        v.pause(); setPlaybackState('paused'); playerApi.setPlaying(false);
-      }
+      if (v.paused) { try { await v.play(); setPlaybackState('playing'); playerApi.setPlaying(true); } catch { /* noop */ } }
+      else { v.pause(); setPlaybackState('paused'); playerApi.setPlaying(false); }
     },
     onNext: advance,
-    onPrev: () => { const v = queue.prev(); if (v) player.crossfadeTo(v).then(preloadNext); },
-    onMode: (m) => { store.setState({ mode: m }); queue.setMode(m); playerApi.setMode(m); updateSettings({ mode: m }); },
+    onPrev: () => { const cur = queue.prev(); if (cur) playFromCurrent(cur); },
+    onCharacterMode: (m) => { store.setState({ characterMode: m }); queue.setCharacterMode(m); playerApi.setCharacterMode(m); updateSettings({ characterMode: m }); },
+    onPoseMode: (m) => { store.setState({ poseMode: m }); queue.setPoseMode(m); playerApi.setPoseMode(m); updateSettings({ poseMode: m }); },
     onSeek: (t) => { const v = player._activeVideo(); if (v) v.currentTime = t; },
     onVideoVolume: (vol) => { store.setState({ videoVolume: vol }); player.setVideoVolume(vol); updateSettings({ videoVolume: vol }); },
     onFullscreen: () => document.getElementById('stage')?.requestFullscreen?.(),
   });
-  playerApi.setMode(store.getState().mode);
+  playerApi.setCharacterMode(store.getState().characterMode);
+  playerApi.setPoseMode(store.getState().poseMode);
 
-  musicApi = mountMusic(document.getElementById('music-panel'), {
-    onMusicVolume: (v) => { store.setState({ musicVolume: v }); music.setVolume(v); updateSettings({ musicVolume: v }); },
+  posesApi = mountPoses(document.getElementById('poses'), {
+    onSelect: (video) => { queue.jumpToPose(video.id); const cur = queue.current(); if (cur) playFromCurrent(cur); },
   });
+
+  musicBarApi = mountMusicBar(document.getElementById('music-bar'), {
+    onPrev: () => music.prev(),
+    onNext: () => music.next(),
+    onVolume: (v) => { store.setState({ musicVolume: v }); music.setVolume(v); updateSettings({ musicVolume: v }); },
+  });
+  musicBarApi.setVolume(store.getState().musicVolume);
 
   presetApi = mountPresetBar(document.getElementById('preset-bar'), {
     onSave: (name) => {
       const s = store.getState();
-      savePreset({ name, groupIds: s.activeGroupId ? [s.activeGroupId] : [], musicTrackIds: [], mode: s.mode });
+      savePreset({ name, groupIds: s.activeGroupId ? [s.activeGroupId] : [], musicTrackIds: [], mode: s.poseMode, characterMode: s.characterMode });
       presetApi.renderPresets(listPresets());
     },
     onLoad: (name) => {
       const p = loadPreset(name);
       if (!p) return;
-      store.setState({ mode: p.mode }); queue.setMode(p.mode); playerApi.setMode(p.mode);
-      if (p.groupIds.length) {
-        const g = store.getState().groups.find((x) => x.id === p.groupIds[0]);
-        if (g) playGroup(g);
-      }
+      const cm = p.characterMode || Mode.ORDER, pm = p.mode || Mode.ORDER;
+      store.setState({ characterMode: cm, poseMode: pm });
+      queue.setCharacterMode(cm); queue.setPoseMode(pm);
+      playerApi.setCharacterMode(cm); playerApi.setPoseMode(pm);
+      if (p.groupIds.length) { queue.jumpToCharacter(p.groupIds[0]); startPlayback(); }
     },
     onDelete: (name) => { deletePreset(name); presetApi.renderPresets(listPresets()); },
   });
@@ -189,17 +204,12 @@ function init() {
     onPlay: () => { const v = player._activeVideo(); if (v) { v.play(); setPlaybackState('playing'); } },
     onPause: () => { const v = player._activeVideo(); if (v) { v.pause(); setPlaybackState('paused'); } },
     onNext: advance,
-    onPrev: () => { const v = queue.prev(); if (v) player.crossfadeTo(v); },
+    onPrev: () => { const cur = queue.prev(); if (cur) playFromCurrent(cur); },
   });
 
   openBtn?.addEventListener('click', openFolder);
-
-  // restore previous folder handle (re-grant happens on the next Open Folder click)
   loadRootHandle().then((h) => { if (h) store.setState({ rootHandle: h }); }).catch(() => {});
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
-  init();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
