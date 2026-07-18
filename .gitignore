@@ -1,0 +1,14 @@
+# Dependencies (dev-only — Vitest / optional Vite)
+node_modules/
+
+# Optional local build output (only if Vite is used for verification)
+dist/
+
+# Editor / harness local config
+.claude/
+
+# OS / logs / env
+.DS_Store
+*.log
+.env
+.env.local
