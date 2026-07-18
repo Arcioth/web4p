@@ -33,3 +33,18 @@ body.touch #controls button, body.touch #controls input { min-height: 40px; }
   #layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #library, #music-panel { max-height: 40vh; }
 }
+
+#controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#controls button { background: var(--panel); color: var(--text); border: 1px solid #2c3042; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+#controls button:hover { border-color: var(--accent); }
+#controls input[type=range] { accent-color: var(--accent); }
+#controls .spacer { flex: 1; }
+.mode-group { display: flex; gap: 4px; }
+.mode-group button.active { background: var(--accent); color: #0b1220; border-color: var(--accent); }
+#music-panel h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+#music-panel .track { padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+#music-panel .track.active { background: var(--panel-2); color: var(--accent); }
+#preset-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#preset-bar select { background: var(--panel-2); color: var(--text); border: 1px solid #2c3042; border-radius: 6px; padding: 4px; }
+#preset-bar input[type=text] { background: var(--panel-2); color: var(--text); border: 1px solid #2c3042; border-radius: 6px; padding: 4px 6px; }
+#unsupported-banner { padding: 12px 16px; background: #3a2a1a; color: #ffd9a0; }
